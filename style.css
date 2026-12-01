@@ -1,17 +1,22 @@
 :root {
-  --bg: #0f1115;
-  --panel: #171a21;
-  --panel-border: #262b36;
-  --input-bg: #101319;
-  --text: #e8ecf4;
-  --muted: #8b95a8;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
+  --bg: #081018;
+  --panel: #0e1824;
+  --panel-inner: #0b141f;
+  --panel-border: #1b2c3d;
+  --input-bg: #09111a;
+  --text: #eaf2f8;
+  --muted: #829bb0;
+  --accent: #38c6e0;
+  --accent-hover: #22b2cc;
   --radius: 10px;
 }
 
 * {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 html, body {
@@ -50,12 +55,13 @@ html, body {
   gap: 10px;
 }
 
-.brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #ff3b3b;
-  box-shadow: 0 0 10px rgba(255, 59, 59, 0.7);
+.brand-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid rgba(56, 198, 224, 0.35);
+  box-shadow: 0 0 10px rgba(56, 198, 224, 0.22);
 }
 
 .brand h1 {
@@ -63,6 +69,12 @@ html, body {
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.01em;
+}
+
+.brand-sub {
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 4px;
 }
 
 .badge-res {
@@ -134,7 +146,7 @@ html, body {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: #06131c;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -145,6 +157,17 @@ html, body {
 .btn-ghost {
   background: transparent;
   color: var(--muted);
+}
+
+.btn-danger {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: rgba(239, 68, 68, 0.65);
 }
 
 .btn-small {
@@ -185,8 +208,162 @@ html, body {
   gap: 12px;
 }
 
+.sidebar-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--input-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+}
+
+.tab-btn.active {
+  background: #16283a;
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.tab-count {
+  font-size: 10.5px;
+  background: #0d1824;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.tab-btn.active .tab-count {
+  background: var(--accent);
+  color: #06131c;
+}
+
+.tab-pane {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tab-pane.active {
+  display: flex;
+}
+
+.callout-tip {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.callout-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.empty-state {
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+  padding: 12px 8px;
+  border: 1px dashed var(--panel-border);
+  border-radius: 7px;
+}
+
+.callout-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  background: var(--input-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.callout-item:hover {
+  border-color: #3a4254;
+}
+
+.callout-item.selected {
+  border-color: var(--accent);
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.callout-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.callout-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid #000;
+  flex-shrink: 0;
+}
+
+.callout-name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.callout-del-mini {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+
+.callout-del-mini:hover {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.inspector-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.inspector-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .panel {
-  background: #13161d;
+  background: var(--panel-inner);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   padding: 12px;
@@ -523,12 +700,194 @@ details[open] > summary::after {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 20px;
   gap: 12px;
   min-width: 0;
+  overflow-y: auto;
   background:
-    radial-gradient(circle at 50% 45%, #191e29 0%, #0d0f14 75%);
+    radial-gradient(circle at 50% 35%, #112536 0%, #070e16 78%);
+}
+
+/* Collapsible YouTube Actual-Size Preview Drawer */
+.yt-preview-drawer {
+  width: 100%;
+  max-width: 1120px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+.yt-preview-drawer > summary {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #cfd6e4;
+}
+
+.yt-preview-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.yt-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.yt-preview-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* Realistic YouTube Desktop Recommended Card (360×202) */
+.yt-desktop-card {
+  width: 360px;
+  background: #0f0f0f;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #222;
+  font-family: Roboto, Arial, -apple-system, sans-serif;
+}
+
+.yt-desktop-thumb {
+  position: relative;
+  width: 360px;
+  height: 202px;
+  margin: -10px -10px 10px -10px;
+  border-radius: 12px 12px 0 0;
+  overflow: hidden;
+  background: #000;
+}
+
+.yt-desktop-thumb canvas,
+.yt-mobile-thumb canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.yt-desktop-meta {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.yt-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #0b1622;
+}
+
+.yt-desktop-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.yt-desktop-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f1f1f1;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.yt-desktop-sub {
+  font-size: 12.5px;
+  color: #aaa;
+  line-height: 1.3;
+}
+
+/* Realistic YouTube Mobile / Sidebar Up-Next Card (168×94) */
+.yt-mobile-card {
+  display: flex;
+  gap: 8px;
+  width: 340px;
+  background: #0f0f0f;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid #222;
+  font-family: Roboto, Arial, -apple-system, sans-serif;
+}
+
+.yt-mobile-thumb {
+  position: relative;
+  width: 168px;
+  height: 94px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #000;
+}
+
+.yt-mobile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.yt-mobile-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f1f1f1;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.yt-mobile-sub {
+  font-size: 11px;
+  color: #aaa;
+  line-height: 1.25;
+}
+
+/* Authentic YouTube Timestamp Pills */
+.yt-ts {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.82);
+  color: #fff;
+  font-family: Roboto, Arial, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.yt-ts-desktop {
+  right: 8px;
+  bottom: 8px;
+  font-size: 12px;
+  padding: 3px 5px;
+  border-radius: 4px;
+}
+
+.yt-ts-mobile {
+  right: 4px;
+  bottom: 4px;
+  font-size: 10.5px;
+  padding: 2px 4px;
+  border-radius: 3px;
 }
 
 .canvas-shell {
@@ -536,6 +895,7 @@ details[open] > summary::after {
   width: 100%;
   max-width: 1120px;
   aspect-ratio: 16 / 9;
+  flex-shrink: 0;
   border-radius: 10px;
   overflow: hidden;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
@@ -575,6 +935,7 @@ details[open] > summary::after {
 .stage-footer {
   width: 100%;
   max-width: 1120px;
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   font-size: 11.5px;

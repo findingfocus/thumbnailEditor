@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YouTube Thumbnail Studio</title>
+  <title>Finding Focus · Thumbnail Studio</title>
+  <link rel="icon" type="image/png" href="fflogo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -16,8 +17,8 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-dot"></span>
-        <h1>Thumbnail Studio</h1>
+        <img src="fflogo.png" alt="Finding Focus" class="brand-logo" />
+        <h1>Finding Focus <span class="brand-sub">Thumbnail Studio</span></h1>
         <span class="badge-res">1280 × 720</span>
       </div>
       <div class="topbar-actions">
@@ -28,14 +29,8 @@
         <button id="btnResetAll" class="btn btn-ghost" title="Reset all settings to example.png defaults">
           Reset Defaults
         </button>
-        <button id="btnCopy" class="btn btn-secondary" title="Copy PNG to clipboard">
-          Copy Image
-        </button>
-        <button id="btnExportJpg" class="btn btn-secondary" title="Export YouTube-safe JPG (< 2MB)">
-          Export JPG
-        </button>
-        <button id="btnExportPng" class="btn btn-primary" title="Export lossless 1280×720 PNG">
-          Export PNG
+        <button id="btnExport" class="btn btn-primary" title="Export YouTube-ready 1280×720 thumbnail (PNG, auto-JPG only if > 2MB)">
+          Export Thumbnail
         </button>
       </div>
     </header>
@@ -43,6 +38,16 @@
     <main class="workspace">
       <!-- Left Sidebar Controls -->
       <aside class="sidebar">
+        <div class="sidebar-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="main" role="tab" aria-selected="true">
+            Main
+          </button>
+          <button class="tab-btn" data-tab="callouts" role="tab" aria-selected="false">
+            Callouts <span class="tab-count" id="calloutCount">0</span>
+          </button>
+        </div>
+
+        <div class="tab-pane active" id="tab-main">
         <!-- Screenshot Section -->
         <section class="panel">
           <div class="panel-header">
@@ -206,6 +211,14 @@ RENDERING</textarea>
                 <input type="checkbox" id="titleShadow" />
                 <span>Soft drop shadow behind outline</span>
               </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="titleGlow" />
+                <span>Subtle white outer glow</span>
+              </label>
+              <div class="control-row" id="titleGlowRow">
+                <label for="titleGlowStrength">Glow Strength <span class="val" id="titleGlowStrengthVal">45%</span></label>
+                <input type="range" id="titleGlowStrength" min="15" max="100" value="45" />
+              </div>
             </div>
           </details>
         </section>
@@ -242,8 +255,8 @@ RENDERING</textarea>
                     <input type="range" id="devlogX" min="0" max="400" value="32" />
                   </div>
                   <div class="control-row">
-                    <label for="devlogY">Bottom Margin <span class="val" id="devlogYVal">28</span></label>
-                    <input type="range" id="devlogY" min="0" max="300" value="28" />
+                    <label for="devlogY">Bottom Margin <span class="val" id="devlogYVal">12</span></label>
+                    <input type="range" id="devlogY" min="0" max="300" value="12" />
                   </div>
                 </div>
               </div>
@@ -293,28 +306,165 @@ RENDERING</textarea>
             </div>
           </details>
         </section>
+        </div>
 
-        <!-- Mobile Mini Preview -->
-        <section class="panel preview-panel">
-          <div class="panel-header">
-            <h2>YouTube Feed Preview</h2>
-            <span class="hint">168 × 95</span>
-          </div>
-          <div class="mini-card">
-            <div class="mini-thumb-wrap">
-              <canvas id="miniCanvas" width="336" height="189"></canvas>
-              <span class="yt-duration">14:22</span>
+        <!-- Callouts Tab (Arrows, Circles, Labels) -->
+        <div class="tab-pane" id="tab-callouts">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Add Callout</h2>
+              <span class="hint">Drag on canvas</span>
             </div>
-            <div class="mini-meta">
-              <div class="mini-title" id="miniTitlePreview">Water Spell Part 4 Rendering</div>
-              <div class="mini-sub">Your Channel · 12K views · 2 hours ago</div>
+            <div class="btn-row">
+              <button id="btnAddArrow" class="btn btn-primary btn-small">+ Arrow</button>
+              <button id="btnAddCircle" class="btn btn-primary btn-small">+ Circle</button>
+              <button id="btnAddLabel" class="btn btn-primary btn-small">+ Label</button>
             </div>
-          </div>
-        </section>
+            <p class="callout-tip">
+              Click any callout on the canvas to select &amp; drag it. Drag arrow endpoints to aim. Press <strong>Delete</strong> to remove.
+            </p>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Layers</h2>
+              <button id="btnClearCallouts" class="btn btn-ghost btn-small" disabled>Clear All</button>
+            </div>
+            <div class="callout-list" id="calloutList">
+              <div class="empty-state">No callouts yet. Add an arrow, circle, or label above.</div>
+            </div>
+          </section>
+
+          <section class="panel" id="calloutInspector" hidden>
+            <div class="panel-header">
+              <h2 id="inspectorTitle">Edit Callout</h2>
+              <div class="inspector-actions">
+                <button id="btnSetCalloutDefault" class="btn btn-small" title="Use these settings for new callouts of this type">Set Default</button>
+                <button id="btnDupCallout" class="btn btn-small" title="Duplicate">Copy</button>
+                <button id="btnDelCallout" class="btn btn-danger btn-small" title="Delete">Delete</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <label>Color</label>
+              <div class="swatch-grid" id="calloutSwatches">
+                <button class="swatch" data-color="#FF3333" style="background:#FF3333" title="Red"></button>
+                <button class="swatch" data-color="#FFF22B" style="background:#FFF22B" title="Yellow"></button>
+                <button class="swatch" data-color="#38E8FF" style="background:#38E8FF" title="Cyan"></button>
+                <button class="swatch" data-color="#2BFF2B" style="background:#2BFF2B" title="Green"></button>
+                <button class="swatch" data-color="#FF9429" style="background:#FF9429" title="Orange"></button>
+                <button class="swatch" data-color="#FFFFFF" style="background:#FFFFFF" title="White"></button>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="color-field">
+                <label for="coColor">Custom Color</label>
+                <div class="color-input-wrap">
+                  <input type="color" id="coColor" value="#FF3333" />
+                  <input type="text" id="coColorHex" value="#FF3333" maxlength="7" />
+                </div>
+              </div>
+              <div class="control-row">
+                <label for="coOutline">Black Border <span class="val" id="coOutlineVal">6px</span></label>
+                <input type="range" id="coOutline" min="0" max="16" value="6" />
+              </div>
+            </div>
+
+            <!-- Arrow Specific -->
+            <div class="inspector-group" id="coArrowProps" hidden>
+              <div class="control-row">
+                <label for="coArrowThickness">Line Thickness <span class="val" id="coArrowThicknessVal">12px</span></label>
+                <input type="range" id="coArrowThickness" min="4" max="28" value="12" />
+              </div>
+              <div class="control-row">
+                <label for="coArrowHead">Arrowhead Size <span class="val" id="coArrowHeadVal">38px</span></label>
+                <input type="range" id="coArrowHead" min="16" max="80" value="38" />
+              </div>
+              <div class="control-row">
+                <label for="coArrowCurve">Curve / Bend <span class="val" id="coArrowCurveVal">0</span></label>
+                <input type="range" id="coArrowCurve" min="-220" max="220" value="0" />
+              </div>
+            </div>
+
+            <!-- Circle Specific -->
+            <div class="inspector-group" id="coCircleProps" hidden>
+              <div class="control-row">
+                <label for="coCircleRadius">Radius <span class="val" id="coCircleRadiusVal">110px</span></label>
+                <input type="range" id="coCircleRadius" min="20" max="340" value="110" />
+              </div>
+              <div class="control-row">
+                <label for="coCircleThickness">Thickness <span class="val" id="coCircleThicknessVal">10px</span></label>
+                <input type="range" id="coCircleThickness" min="3" max="28" value="10" />
+              </div>
+            </div>
+
+            <!-- Label Specific -->
+            <div class="inspector-group" id="coLabelProps" hidden>
+              <div class="control-row">
+                <label for="coLabelText">Label Text</label>
+                <input type="text" id="coLabelText" value="NEW!" />
+              </div>
+              <div class="two-col">
+                <div class="control-row">
+                  <label for="coLabelSize">Size <span class="val" id="coLabelSizeVal">56px</span></label>
+                  <input type="range" id="coLabelSize" min="22" max="120" value="56" />
+                </div>
+                <div class="control-row">
+                  <label for="coLabelRot">Rotation <span class="val" id="coLabelRotVal">-12°</span></label>
+                  <input type="range" id="coLabelRot" min="-180" max="180" value="-12" />
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
       </aside>
 
       <!-- Main Stage -->
       <section class="stage">
+        <!-- Collapsible YouTube Actual-Size Previews -->
+        <details class="yt-preview-drawer" id="ytPreviewDrawer">
+          <summary>
+            <span>YouTube Deployment Preview (Actual Size: Recommended &amp; Mobile)</span>
+          </summary>
+          <div class="yt-preview-grid">
+            <!-- Desktop Recommended (360 × 202) -->
+            <div class="yt-preview-col">
+              <div class="yt-preview-label">Desktop Recommended / Home (360 × 202)</div>
+              <div class="yt-desktop-card">
+                <div class="yt-desktop-thumb">
+                  <canvas id="previewDesktopCanvas" width="720" height="404"></canvas>
+                  <span class="yt-ts yt-ts-desktop">14:22</span>
+                </div>
+                <div class="yt-desktop-meta">
+                  <img class="yt-avatar" src="fflogo.png" alt="Finding Focus" />
+                  <div class="yt-desktop-text">
+                    <div class="yt-desktop-title" id="previewDesktopTitle">Water Spell Part 4 Rendering</div>
+                    <div class="yt-desktop-sub">Finding Focus</div>
+                    <div class="yt-desktop-sub">12K views · 2 hours ago</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mobile / Sidebar Up-Next (168 × 94) -->
+            <div class="yt-preview-col">
+              <div class="yt-preview-label">Mobile / Sidebar Up-Next (168 × 94)</div>
+              <div class="yt-mobile-card">
+                <div class="yt-mobile-thumb">
+                  <canvas id="previewMobileCanvas" width="336" height="188"></canvas>
+                  <span class="yt-ts yt-ts-mobile">14:22</span>
+                </div>
+                <div class="yt-mobile-text">
+                  <div class="yt-mobile-title" id="previewMobileTitle">Water Spell Part 4 Rendering</div>
+                  <div class="yt-mobile-sub">Finding Focus</div>
+                  <div class="yt-mobile-sub">12K views · 2 hours ago</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
         <div class="canvas-shell" id="canvasShell">
           <canvas id="thumbCanvas" width="1280" height="720"></canvas>
           <div class="drop-overlay" id="dropOverlay">

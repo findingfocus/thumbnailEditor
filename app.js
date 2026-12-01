@@ -27,13 +27,15 @@
     titleX: 40,
     titleY: 42,
     titleShadow: false,
+    titleGlow: false,
+    titleGlowStrength: 45,
 
     devlogShow: true,
     devlogText: "DEVLOG",
     devlogColor: "#2BFF2B",
     devlogSize: 122,
     devlogX: 32,
-    devlogY: 28,
+    devlogY: 12,
 
     tagShow: true,
     tagText: "Lua",
@@ -52,9 +54,16 @@
     bgSaturation: 100,
 
     showSafeZone: true,
+    callouts: [],
+    calloutDefaults: {},
   };
 
   let state = loadState();
+  if (!Array.isArray(state.callouts)) state.callouts = [];
+  if (!state.calloutDefaults || typeof state.calloutDefaults !== "object") {
+    state.calloutDefaults = {};
+  }
+  let selectedCalloutId = null;
   let bgImage = null;
   let overlayImage = null;
   let customFontName = null;
@@ -62,8 +71,12 @@
   // DOM refs
   const canvas = document.getElementById("thumbCanvas");
   const ctx = canvas.getContext("2d");
-  const miniCanvas = document.getElementById("miniCanvas");
-  const miniCtx = miniCanvas.getContext("2d");
+  const previewDesktopCanvas = document.getElementById("previewDesktopCanvas");
+  const previewDesktopCtx = previewDesktopCanvas.getContext("2d");
+  const previewMobileCanvas = document.getElementById("previewMobileCanvas");
+  const previewMobileCtx = previewMobileCanvas.getContext("2d");
+  const previewDesktopTitle = document.getElementById("previewDesktopTitle");
+  const previewMobileTitle = document.getElementById("previewMobileTitle");
   const canvasShell = document.getElementById("canvasShell");
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
@@ -71,13 +84,14 @@
   const btnClearOverlay = document.getElementById("btnClearOverlay");
   const customFontInput = document.getElementById("customFontInput");
   const fileInfo = document.getElementById("fileInfo");
-  const miniTitlePreview = document.getElementById("miniTitlePreview");
   const toastEl = document.getElementById("toast");
 
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (saved && typeof saved === "object") {
+        // Migrate untouched old default devlogY (28) to the new balanced default (12)
+        if (saved.devlogY === 28) saved.devlogY = DEFAULT_STATE.devlogY;
         return { ...DEFAULT_STATE, ...saved };
       }
     } catch {
@@ -149,6 +163,8 @@
       align = "left",
       baseline = "top",
       shadow = false,
+      glow = false,
+      glowStrength = 45,
       tracking = 0,
       scaleX = 1,
       scaleY = 1,
@@ -181,6 +197,22 @@
       cursor += widths[i] + tracking;
     }
 
+    // Optional subtle white outer glow behind the black border
+    if (glow) {
+      targetCtx.save();
+      const alpha = Math.min(1, Math.max(0.1, glowStrength / 100));
+      targetCtx.shadowColor = `rgba(255, 255, 255, ${alpha})`;
+      targetCtx.shadowBlur = Math.max(12, size * 0.16);
+      targetCtx.shadowOffsetX = 0;
+      targetCtx.shadowOffsetY = 0;
+      targetCtx.lineWidth = Math.max(2, strokeWidth);
+      targetCtx.strokeStyle = "#000000";
+      for (let i = 0; i < chars.length; i++) {
+        targetCtx.strokeText(chars[i], positions[i], 0);
+      }
+      targetCtx.restore();
+    }
+
     if (shadow) {
       targetCtx.shadowColor = "rgba(0, 0, 0, 0.72)";
       targetCtx.shadowBlur = Math.max(8, size * 0.12);
@@ -204,7 +236,7 @@
     targetCtx.shadowOffsetY = 0;
 
     if (useGradient && color2) {
-      const topY = baseline === "bottom" ? -size : 0;
+      const topY = baseline === "bottom" ? -size : baseline === "middle" ? -size / 2 : 0;
       const grad = targetCtx.createLinearGradient(0, topY, 0, topY + size);
       grad.addColorStop(0.15, color);
       grad.addColorStop(0.95, color2);
@@ -217,6 +249,141 @@
     for (let i = 0; i < chars.length; i++) {
       targetCtx.fillText(chars[i], positions[i], 0);
     }
+    targetCtx.restore();
+  }
+
+  function getArrowControlPoint(co) {
+    const mx = (co.x1 + co.x2) / 2;
+    const my = (co.y1 + co.y2) / 2;
+    const dx = co.x2 - co.x1;
+    const dy = co.y2 - co.y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    return { cx: mx + nx * (co.curve || 0), cy: my + ny * (co.curve || 0) };
+  }
+
+  function drawCallout(targetCtx, co, isSelected, includeGuides) {
+    targetCtx.save();
+
+    if (co.type === "arrow") {
+      const { cx, cy } = getArrowControlPoint(co);
+      const angle = Math.atan2(co.y2 - cy, co.x2 - cx);
+      const headLen = co.headSize || 38;
+      const headSpread = Math.PI / 6.2;
+
+      // End shaft slightly inside the arrowhead base so tip stays sharp
+      const shaftEndX = co.x2 - Math.cos(angle) * (headLen * 0.55);
+      const shaftEndY = co.y2 - Math.sin(angle) * (headLen * 0.55);
+
+      const pLeftX = co.x2 - Math.cos(angle - headSpread) * headLen;
+      const pLeftY = co.y2 - Math.sin(angle - headSpread) * headLen;
+      const pRightX = co.x2 - Math.cos(angle + headSpread) * headLen;
+      const pRightY = co.y2 - Math.sin(angle + headSpread) * headLen;
+
+      const drawArrowShape = (strokeColor, width, isBorder) => {
+        targetCtx.lineCap = "round";
+        targetCtx.lineJoin = "round";
+
+        // Shaft
+        targetCtx.beginPath();
+        targetCtx.moveTo(co.x1, co.y1);
+        targetCtx.quadraticCurveTo(cx, cy, shaftEndX, shaftEndY);
+        targetCtx.strokeStyle = strokeColor;
+        targetCtx.lineWidth = width;
+        targetCtx.stroke();
+
+        // Arrowhead
+        targetCtx.beginPath();
+        targetCtx.moveTo(co.x2, co.y2);
+        targetCtx.lineTo(pLeftX, pLeftY);
+        targetCtx.lineTo(pRightX, pRightY);
+        targetCtx.closePath();
+
+        if (isBorder) {
+          targetCtx.strokeStyle = strokeColor;
+          targetCtx.lineWidth = co.outline * 2;
+          targetCtx.stroke();
+        } else {
+          targetCtx.fillStyle = strokeColor;
+          targetCtx.fill();
+        }
+      };
+
+      if (co.outline > 0) {
+        drawArrowShape("#000000", co.thickness + co.outline * 2, true);
+      }
+      drawArrowShape(co.color, co.thickness, false);
+
+      if (includeGuides && isSelected) {
+        // Draw endpoint handles
+        [
+          { x: co.x1, y: co.y1 },
+          { x: co.x2, y: co.y2 },
+        ].forEach((pt) => {
+          targetCtx.beginPath();
+          targetCtx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
+          targetCtx.fillStyle = "#FFFFFF";
+          targetCtx.fill();
+          targetCtx.lineWidth = 3;
+          targetCtx.strokeStyle = "#38C6E0";
+          targetCtx.stroke();
+        });
+      }
+    } else if (co.type === "circle") {
+      const r = co.r ?? co.rx ?? 110;
+      targetCtx.translate(co.x, co.y);
+
+      if (co.outline > 0) {
+        targetCtx.beginPath();
+        targetCtx.arc(0, 0, r, 0, Math.PI * 2);
+        targetCtx.strokeStyle = "#000000";
+        targetCtx.lineWidth = co.thickness + co.outline * 2;
+        targetCtx.stroke();
+      }
+
+      targetCtx.beginPath();
+      targetCtx.arc(0, 0, r, 0, Math.PI * 2);
+      targetCtx.strokeStyle = co.color;
+      targetCtx.lineWidth = co.thickness;
+      targetCtx.stroke();
+
+      if (includeGuides && isSelected) {
+        targetCtx.strokeStyle = "#38C6E0";
+        targetCtx.lineWidth = 2;
+        targetCtx.setLineDash([6, 4]);
+        const box = r + co.thickness / 2 + 8;
+        targetCtx.strokeRect(-box, -box, box * 2, box * 2);
+      }
+    } else if (co.type === "label") {
+      targetCtx.translate(co.x, co.y);
+      targetCtx.rotate(((co.rotation || 0) * Math.PI) / 180);
+
+      drawStrokedText(targetCtx, co.text || "LABEL", 0, 0, {
+        size: co.size,
+        color: co.color,
+        strokeWidth: co.outline * 2,
+        align: "center",
+        baseline: "middle",
+        shadow: state.titleShadow,
+        glow: state.titleGlow,
+        glowStrength: state.titleGlowStrength,
+        tracking: Math.max(0, state.letterSpacing * 0.6),
+        scaleX: state.textScaleX / 100,
+        scaleY: state.textScaleY / 100,
+      });
+
+      if (includeGuides && isSelected) {
+        targetCtx.font = getActiveFont(co.size);
+        const w = targetCtx.measureText(co.text || "LABEL").width * (state.textScaleX / 100) + 28;
+        const h = co.size * (state.textScaleY / 100) + 22;
+        targetCtx.strokeStyle = "#38C6E0";
+        targetCtx.lineWidth = 2;
+        targetCtx.setLineDash([6, 4]);
+        targetCtx.strokeRect(-w / 2, -h / 2, w, h);
+      }
+    }
+
     targetCtx.restore();
   }
 
@@ -285,6 +452,8 @@
         align: "left",
         baseline: "top",
         shadow: state.titleShadow,
+        glow: state.titleGlow,
+        glowStrength: state.titleGlowStrength,
         tracking: state.letterSpacing,
         scaleX,
         scaleY,
@@ -300,6 +469,8 @@
         align: "left",
         baseline: "bottom",
         shadow: state.titleShadow,
+        glow: state.titleGlow,
+        glowStrength: state.titleGlowStrength,
         tracking: state.letterSpacing,
         scaleX,
         scaleY,
@@ -315,10 +486,17 @@
         align: "right",
         baseline: "bottom",
         shadow: state.titleShadow,
+        glow: state.titleGlow,
+        glowStrength: state.titleGlowStrength,
         tracking: state.letterSpacing,
         scaleX,
         scaleY,
       });
+    }
+
+    // 6.5 Callouts (Arrows, Circles, Labels)
+    for (const co of state.callouts) {
+      drawCallout(targetCtx, co, co.id === selectedCalloutId, includeGuides);
     }
 
     // 7. YouTube Timestamp Safe-Zone Guide (Preview only)
@@ -361,18 +539,23 @@
   function render() {
     renderThumbnail(ctx, true);
 
-    // Update YouTube mini-preview (without the drawn safe-zone since the mini card has a CSS pill)
-    miniCtx.clearRect(0, 0, miniCanvas.width, miniCanvas.height);
+    // Update YouTube actual-size previews (without editor guides)
     const offscreen = document.createElement("canvas");
     offscreen.width = WIDTH;
     offscreen.height = HEIGHT;
     renderThumbnail(offscreen.getContext("2d"), false);
-    miniCtx.drawImage(offscreen, 0, 0, miniCanvas.width, miniCanvas.height);
+
+    previewDesktopCtx.clearRect(0, 0, previewDesktopCanvas.width, previewDesktopCanvas.height);
+    previewDesktopCtx.drawImage(offscreen, 0, 0, previewDesktopCanvas.width, previewDesktopCanvas.height);
+
+    previewMobileCtx.clearRect(0, 0, previewMobileCanvas.width, previewMobileCanvas.height);
+    previewMobileCtx.drawImage(offscreen, 0, 0, previewMobileCanvas.width, previewMobileCanvas.height);
 
     const previewTitle = (state.titleText || "Untitled Devlog")
       .replace(/\s+/g, " ")
       .trim();
-    miniTitlePreview.textContent = previewTitle;
+    previewDesktopTitle.textContent = previewTitle;
+    previewMobileTitle.textContent = previewTitle;
   }
 
   // Bind UI controls to state
@@ -401,6 +584,10 @@
     setVal("titleX", state.titleX);
     setVal("titleY", state.titleY);
     setVal("titleShadow", state.titleShadow);
+    setVal("titleGlow", state.titleGlow);
+    setVal("titleGlowStrength", state.titleGlowStrength);
+    const glowRow = document.getElementById("titleGlowRow");
+    if (glowRow) glowRow.style.display = state.titleGlow ? "flex" : "none";
 
     setVal("devlogShow", state.devlogShow);
     setVal("devlogText", state.devlogText);
@@ -425,9 +612,17 @@
     setVal("bgContrast", state.bgContrast);
     setVal("bgSaturation", state.bgSaturation);
     setVal("showSafeZone", state.showSafeZone);
+    syncPreviewDrawer();
 
     updateValueLabels();
     highlightActiveSwatch();
+  }
+
+  function syncPreviewDrawer() {
+    const drawer = document.getElementById("ytPreviewDrawer");
+    if (!drawer) return;
+    drawer.hidden = !state.showSafeZone;
+    drawer.open = Boolean(state.showSafeZone);
   }
 
   function updateValueLabels() {
@@ -448,6 +643,9 @@
     setText("titleLineHeightVal", Number(state.titleLineHeight).toFixed(2));
     setText("titleXVal", `${state.titleX}px`);
     setText("titleYVal", `${state.titleY}px`);
+    setText("titleGlowStrengthVal", `${state.titleGlowStrength}%`);
+    const glowRow = document.getElementById("titleGlowRow");
+    if (glowRow) glowRow.style.display = state.titleGlow ? "flex" : "none";
     setText("devlogSizeVal", `${state.devlogSize}px`);
     setText("devlogXVal", `${state.devlogX}`);
     setText("devlogYVal", `${state.devlogY}`);
@@ -473,6 +671,18 @@
       saveState();
       render();
     });
+    if (el.type === "range") {
+      el.title = "Double-click to reset to default";
+      el.addEventListener("dblclick", () => {
+        if (key in DEFAULT_STATE) {
+          state[key] = DEFAULT_STATE[key];
+          el.value = DEFAULT_STATE[key];
+          updateValueLabels();
+          saveState();
+          render();
+        }
+      });
+    }
   }
 
   function bindColorPair(pickerId, hexId, key, onUpdate) {
@@ -511,6 +721,8 @@
   bindInput("titleX", "titleX", Number);
   bindInput("titleY", "titleY", Number);
   bindInput("titleShadow", "titleShadow");
+  bindInput("titleGlow", "titleGlow");
+  bindInput("titleGlowStrength", "titleGlowStrength", Number);
 
   bindInput("devlogShow", "devlogShow");
   bindInput("devlogText", "devlogText");
@@ -531,6 +743,7 @@
   bindInput("bgContrast", "bgContrast", Number);
   bindInput("bgSaturation", "bgSaturation", Number);
   bindInput("showSafeZone", "showSafeZone");
+  document.getElementById("showSafeZone").addEventListener("change", syncPreviewDrawer);
 
   bindColorPair("titleColor", "titleColorHex", "titleColor", highlightActiveSwatch);
   bindColorPair("titleColor2", "titleColor2Hex", "titleColor2");
@@ -691,36 +904,445 @@
     render();
   });
 
-  // Interactive Canvas Pan & Wheel Zoom
-  let isDragging = false;
-  let dragStartX = 0;
-  let dragStartY = 0;
-  let startOffsetX = 0;
-  let startOffsetY = 0;
+  // Sidebar Tabs
+  function switchTab(tabName) {
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      const active = btn.dataset.tab === tabName;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll(".tab-pane").forEach((pane) => {
+      pane.classList.toggle("active", pane.id === `tab-${tabName}`);
+    });
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  // Callouts Management (Arrows, Circles, Labels)
+  function uid() {
+    return "co_" + Math.random().toString(36).slice(2, 9);
+  }
+
+  function getSelectedCallout() {
+    return state.callouts.find((c) => c.id === selectedCalloutId) || null;
+  }
+
+  function selectCallout(id, autoSwitchTab = false) {
+    selectedCalloutId = id;
+    if (id && autoSwitchTab) switchTab("callouts");
+    renderCalloutUI();
+    render();
+  }
+
+  const CALLOUT_DEFAULTS = {
+    arrow: {
+      curve: 0,
+      color: "#FF3333",
+      outline: 6,
+      thickness: 12,
+      headSize: 38,
+    },
+    circle: {
+      r: 110,
+      color: "#FF3333",
+      outline: 6,
+      thickness: 10,
+    },
+    label: {
+      text: "NEW!",
+      size: 56,
+      rotation: -12,
+      color: "#FFF22B",
+      outline: 7,
+    },
+  };
+
+  function getCalloutDefaults(type) {
+    return { ...CALLOUT_DEFAULTS[type], ...(state.calloutDefaults[type] || {}) };
+  }
+
+  function addCallout(type) {
+    const offset = (state.callouts.length % 5) * 26;
+    const defaults = getCalloutDefaults(type);
+    let item;
+    if (type === "arrow") {
+      item = {
+        id: uid(),
+        type: "arrow",
+        x1: 560 + offset,
+        y1: 270 + offset,
+        x2: 430 + offset,
+        y2: 390 + offset,
+        ...defaults,
+      };
+    } else if (type === "circle") {
+      item = {
+        id: uid(),
+        type: "circle",
+        x: 420 + offset,
+        y: 410 + offset,
+        ...defaults,
+      };
+    } else {
+      item = {
+        id: uid(),
+        type: "label",
+        x: 640 + offset,
+        y: 260 + offset,
+        ...defaults,
+      };
+    }
+    state.callouts.push(item);
+    saveState();
+    selectCallout(item.id, true);
+  }
+
+  function deleteCallout(id) {
+    state.callouts = state.callouts.filter((c) => c.id !== id);
+    if (selectedCalloutId === id) {
+      selectedCalloutId = state.callouts.length ? state.callouts[state.callouts.length - 1].id : null;
+    }
+    saveState();
+    renderCalloutUI();
+    render();
+  }
+
+  function renderCalloutUI() {
+    const countEl = document.getElementById("calloutCount");
+    const listEl = document.getElementById("calloutList");
+    const clearBtn = document.getElementById("btnClearCallouts");
+    const inspector = document.getElementById("calloutInspector");
+
+    countEl.textContent = String(state.callouts.length);
+    clearBtn.disabled = state.callouts.length === 0;
+
+    if (state.callouts.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">No callouts yet. Add an arrow, circle, or label above.</div>`;
+    } else {
+      listEl.innerHTML = "";
+      state.callouts.forEach((co, idx) => {
+        const row = document.createElement("div");
+        row.className = "callout-item" + (co.id === selectedCalloutId ? " selected" : "");
+        const title =
+          co.type === "arrow"
+            ? `Arrow #${idx + 1}`
+            : co.type === "circle"
+            ? `Circle #${idx + 1}`
+            : `Label: "${co.text || "LABEL"}"`;
+
+        row.innerHTML = `
+          <div class="callout-item-left">
+            <span class="callout-dot" style="background:${co.color}"></span>
+            <span class="callout-name"></span>
+          </div>
+          <button class="callout-del-mini" title="Remove">×</button>
+        `;
+        row.querySelector(".callout-name").textContent = title;
+        row.addEventListener("click", () => selectCallout(co.id));
+        row.querySelector(".callout-del-mini").addEventListener("click", (e) => {
+          e.stopPropagation();
+          deleteCallout(co.id);
+        });
+        listEl.appendChild(row);
+      });
+    }
+
+    const sel = getSelectedCallout();
+    if (!sel) {
+      inspector.hidden = true;
+      return;
+    }
+
+    inspector.hidden = false;
+    document.getElementById("inspectorTitle").textContent =
+      sel.type === "arrow" ? "Edit Arrow" : sel.type === "circle" ? "Edit Circle" : "Edit Label";
+
+    document.getElementById("coColor").value = sel.color;
+    document.getElementById("coColorHex").value = sel.color;
+    document.getElementById("coOutline").value = sel.outline;
+    document.getElementById("coOutlineVal").textContent = `${sel.outline}px`;
+
+    document.querySelectorAll("#calloutSwatches .swatch").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.color.toUpperCase() === sel.color.toUpperCase());
+    });
+
+    document.getElementById("coArrowProps").hidden = sel.type !== "arrow";
+    document.getElementById("coCircleProps").hidden = sel.type !== "circle";
+    document.getElementById("coLabelProps").hidden = sel.type !== "label";
+
+    if (sel.type === "arrow") {
+      document.getElementById("coArrowThickness").value = sel.thickness;
+      document.getElementById("coArrowThicknessVal").textContent = `${sel.thickness}px`;
+      document.getElementById("coArrowHead").value = sel.headSize;
+      document.getElementById("coArrowHeadVal").textContent = `${sel.headSize}px`;
+      document.getElementById("coArrowCurve").value = sel.curve;
+      document.getElementById("coArrowCurveVal").textContent = `${sel.curve}`;
+    } else if (sel.type === "circle") {
+      const r = sel.r ?? sel.rx ?? 110;
+      sel.r = r;
+      document.getElementById("coCircleRadius").value = r;
+      document.getElementById("coCircleRadiusVal").textContent = `${r}px`;
+      document.getElementById("coCircleThickness").value = sel.thickness;
+      document.getElementById("coCircleThicknessVal").textContent = `${sel.thickness}px`;
+    } else if (sel.type === "label") {
+      document.getElementById("coLabelText").value = sel.text;
+      document.getElementById("coLabelSize").value = sel.size;
+      document.getElementById("coLabelSizeVal").textContent = `${sel.size}px`;
+      document.getElementById("coLabelRot").value = sel.rotation;
+      document.getElementById("coLabelRotVal").textContent = `${sel.rotation}°`;
+    }
+  }
+
+  document.getElementById("btnAddArrow").addEventListener("click", () => addCallout("arrow"));
+  document.getElementById("btnAddCircle").addEventListener("click", () => addCallout("circle"));
+  document.getElementById("btnAddLabel").addEventListener("click", () => addCallout("label"));
+
+  document.getElementById("btnClearCallouts").addEventListener("click", () => {
+    state.callouts = [];
+    selectedCalloutId = null;
+    saveState();
+    renderCalloutUI();
+    render();
+    showToast("Cleared all callouts");
+  });
+
+  document.getElementById("btnSetCalloutDefault").addEventListener("click", () => {
+    const sel = getSelectedCallout();
+    if (!sel) return;
+    const keys = Object.keys(CALLOUT_DEFAULTS[sel.type] || {});
+    const saved = {};
+    keys.forEach((k) => {
+      if (k in sel) saved[k] = sel[k];
+    });
+    state.calloutDefaults[sel.type] = saved;
+    saveState();
+    const label = sel.type.charAt(0).toUpperCase() + sel.type.slice(1);
+    showToast(`Saved current ${label} style as default`);
+  });
+
+  document.getElementById("btnDelCallout").addEventListener("click", () => {
+    if (selectedCalloutId) deleteCallout(selectedCalloutId);
+  });
+
+  document.getElementById("btnDupCallout").addEventListener("click", () => {
+    const sel = getSelectedCallout();
+    if (!sel) return;
+    const clone = { ...sel, id: uid() };
+    if (clone.type === "arrow") {
+      clone.x1 += 30;
+      clone.y1 += 30;
+      clone.x2 += 30;
+      clone.y2 += 30;
+    } else {
+      clone.x += 30;
+      clone.y += 30;
+    }
+    state.callouts.push(clone);
+    saveState();
+    selectCallout(clone.id);
+  });
+
+  function bindCalloutProp(id, prop, parser = Number) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", () => {
+      const sel = getSelectedCallout();
+      if (!sel) return;
+      sel[prop] = parser(el.value);
+      saveState();
+      renderCalloutUI();
+      render();
+    });
+    if (el.type === "range") {
+      el.title = "Double-click to reset to default";
+      el.addEventListener("dblclick", () => {
+        const sel = getSelectedCallout();
+        if (!sel) return;
+        const defaults = getCalloutDefaults(sel.type);
+        if (defaults && prop in defaults) {
+          sel[prop] = defaults[prop];
+          el.value = defaults[prop];
+          saveState();
+          renderCalloutUI();
+          render();
+        }
+      });
+    }
+  }
+
+  bindCalloutProp("coOutline", "outline", Number);
+  bindCalloutProp("coArrowThickness", "thickness", Number);
+  bindCalloutProp("coArrowHead", "headSize", Number);
+  bindCalloutProp("coArrowCurve", "curve", Number);
+  bindCalloutProp("coCircleRadius", "r", Number);
+  bindCalloutProp("coCircleThickness", "thickness", Number);
+  bindCalloutProp("coLabelText", "text", (v) => v);
+  bindCalloutProp("coLabelSize", "size", Number);
+  bindCalloutProp("coLabelRot", "rotation", Number);
+
+  document.getElementById("coColor").addEventListener("input", (e) => {
+    const sel = getSelectedCallout();
+    if (!sel) return;
+    sel.color = e.target.value.toUpperCase();
+    saveState();
+    renderCalloutUI();
+    render();
+  });
+
+  document.getElementById("coColorHex").addEventListener("input", (e) => {
+    const sel = getSelectedCallout();
+    const val = e.target.value.trim();
+    if (!sel || !/^#[0-9a-fA-F]{6}$/.test(val)) return;
+    sel.color = val.toUpperCase();
+    saveState();
+    renderCalloutUI();
+    render();
+  });
+
+  document.querySelectorAll("#calloutSwatches .swatch").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sel = getSelectedCallout();
+      if (!sel) return;
+      sel.color = btn.dataset.color.toUpperCase();
+      saveState();
+      renderCalloutUI();
+      render();
+    });
+  });
+
+  // Delete selected callout with Backspace / Delete key
+  window.addEventListener("keydown", (e) => {
+    if (!selectedCalloutId) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      deleteCallout(selectedCalloutId);
+    }
+  });
+
+  // Canvas Hit-Testing for Callouts
+  function clientToCanvas(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * WIDTH,
+      y: ((e.clientY - rect.top) / rect.height) * HEIGHT,
+    };
+  }
+
+  function hitTestCallout(px, py) {
+    // First check endpoint handles of currently selected arrow
+    const sel = getSelectedCallout();
+    if (sel && sel.type === "arrow") {
+      if (Math.hypot(px - sel.x1, py - sel.y1) <= 22) return { co: sel, mode: "arrow-start" };
+      if (Math.hypot(px - sel.x2, py - sel.y2) <= 22) return { co: sel, mode: "arrow-end" };
+    }
+
+    // Check all callouts topmost-first
+    for (let i = state.callouts.length - 1; i >= 0; i--) {
+      const co = state.callouts[i];
+      if (co.type === "arrow") {
+        if (Math.hypot(px - co.x1, py - co.y1) <= 22) return { co, mode: "arrow-start" };
+        if (Math.hypot(px - co.x2, py - co.y2) <= 22) return { co, mode: "arrow-end" };
+        const { cx, cy } = getArrowControlPoint(co);
+        for (let t = 0; t <= 1; t += 0.05) {
+          const mt = 1 - t;
+          const qx = mt * mt * co.x1 + 2 * mt * t * cx + t * t * co.x2;
+          const qy = mt * mt * co.y1 + 2 * mt * t * cy + t * t * co.y2;
+          if (Math.hypot(px - qx, py - qy) <= Math.max(22, co.thickness + 10)) {
+            return { co, mode: "move" };
+          }
+        }
+      } else if (co.type === "circle") {
+        const r = co.r ?? co.rx ?? 110;
+        if (Math.hypot(px - co.x, py - co.y) <= r + Math.max(14, co.thickness)) {
+          return { co, mode: "move" };
+        }
+      } else if (co.type === "label") {
+        const rad = -((co.rotation || 0) * Math.PI) / 180;
+        const dx = px - co.x;
+        const dy = py - co.y;
+        const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+        const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+        ctx.save();
+        ctx.font = getActiveFont(co.size);
+        const halfW = (ctx.measureText(co.text || "LABEL").width * (state.textScaleX / 100)) / 2 + 18;
+        ctx.restore();
+        const halfH = (co.size * (state.textScaleY / 100)) / 2 + 14;
+        if (Math.abs(lx) <= halfW && Math.abs(ly) <= halfH) return { co, mode: "move" };
+      }
+    }
+    return null;
+  }
+
+  // Interactive Canvas Pan, Callout Dragging & Wheel Zoom
+  let dragMode = null; // null | "bg" | "move" | "arrow-start" | "arrow-end"
+  let dragTarget = null;
+  let dragStartCanvas = { x: 0, y: 0 };
+  let dragStartSnapshot = null;
 
   canvasShell.addEventListener("mousedown", (e) => {
+    const pt = clientToCanvas(e);
+    const hit = hitTestCallout(pt.x, pt.y);
+
+    if (hit) {
+      selectCallout(hit.co.id, true);
+      dragMode = hit.mode;
+      dragTarget = hit.co;
+      dragStartCanvas = pt;
+      dragStartSnapshot = { ...hit.co };
+      canvasShell.classList.add("dragging");
+      return;
+    }
+
+    // Clicked empty background: deselect callout and pan screenshot if loaded
+    if (selectedCalloutId) {
+      selectCallout(null);
+    }
     if (!bgImage) return;
-    isDragging = true;
+    dragMode = "bg";
+    dragStartCanvas = pt;
+    dragStartSnapshot = { bgOffsetX: state.bgOffsetX, bgOffsetY: state.bgOffsetY };
     canvasShell.classList.add("dragging");
-    dragStartX = e.clientX;
-    dragStartY = e.clientY;
-    startOffsetX = state.bgOffsetX;
-    startOffsetY = state.bgOffsetY;
   });
 
   window.addEventListener("mousemove", (e) => {
-    if (!isDragging) return;
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = WIDTH / rect.width;
-    const scaleY = HEIGHT / rect.height;
-    state.bgOffsetX = Math.round(startOffsetX + (e.clientX - dragStartX) * scaleX);
-    state.bgOffsetY = Math.round(startOffsetY + (e.clientY - dragStartY) * scaleY);
+    if (!dragMode) return;
+    const pt = clientToCanvas(e);
+    const dx = pt.x - dragStartCanvas.x;
+    const dy = pt.y - dragStartCanvas.y;
+
+    if (dragMode === "bg") {
+      state.bgOffsetX = Math.round(dragStartSnapshot.bgOffsetX + dx);
+      state.bgOffsetY = Math.round(dragStartSnapshot.bgOffsetY + dy);
+    } else if (dragTarget) {
+      if (dragMode === "arrow-start") {
+        dragTarget.x1 = Math.round(dragStartSnapshot.x1 + dx);
+        dragTarget.y1 = Math.round(dragStartSnapshot.y1 + dy);
+      } else if (dragMode === "arrow-end") {
+        dragTarget.x2 = Math.round(dragStartSnapshot.x2 + dx);
+        dragTarget.y2 = Math.round(dragStartSnapshot.y2 + dy);
+      } else if (dragMode === "move") {
+        if (dragTarget.type === "arrow") {
+          dragTarget.x1 = Math.round(dragStartSnapshot.x1 + dx);
+          dragTarget.y1 = Math.round(dragStartSnapshot.y1 + dy);
+          dragTarget.x2 = Math.round(dragStartSnapshot.x2 + dx);
+          dragTarget.y2 = Math.round(dragStartSnapshot.y2 + dy);
+        } else {
+          dragTarget.x = Math.round(dragStartSnapshot.x + dx);
+          dragTarget.y = Math.round(dragStartSnapshot.y + dy);
+        }
+      }
+    }
     render();
   });
 
   window.addEventListener("mouseup", () => {
-    if (!isDragging) return;
-    isDragging = false;
+    if (!dragMode) return;
+    dragMode = null;
+    dragTarget = null;
     canvasShell.classList.remove("dragging");
     saveState();
   });
@@ -741,8 +1363,10 @@
 
   // Reset Defaults
   document.getElementById("btnResetAll").addEventListener("click", () => {
-    state = { ...DEFAULT_STATE };
+    state = { ...DEFAULT_STATE, callouts: [], calloutDefaults: {} };
+    selectedCalloutId = null;
     syncUIFromState();
+    renderCalloutUI();
     saveState();
     render();
     showToast("Reset to example.png defaults");
@@ -777,50 +1401,38 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  document.getElementById("btnExportPng").addEventListener("click", () => {
-    const out = createCleanExportCanvas();
-    out.toBlob((blob) => {
-      if (!blob) return;
-      downloadBlob(blob, buildFilename("png"));
-      const kb = Math.round(blob.size / 1024);
-      showToast(`Exported PNG (${kb} KB)`);
-    }, "image/png");
-  });
-
-  document.getElementById("btnExportJpg").addEventListener("click", async () => {
+  document.getElementById("btnExport").addEventListener("click", async () => {
     const out = createCleanExportCanvas();
     const maxBytes = 2 * 1024 * 1024; // YouTube 2MB limit
-    let quality = 0.95;
-    let blob = null;
 
+    // Prefer lossless PNG (crispest for pixel art & stroked text) if under YouTube's 2MB limit
+    const pngBlob = await new Promise((resolve) => out.toBlob(resolve, "image/png"));
+    if (pngBlob && pngBlob.size <= maxBytes) {
+      downloadBlob(pngBlob, buildFilename("png"));
+      const kb = Math.round(pngBlob.size / 1024);
+      showToast(`Exported YouTube PNG (${kb} KB)`);
+      return;
+    }
+
+    // Fallback to high-quality JPG only if PNG exceeds 2MB
+    let quality = 0.95;
+    let jpgBlob = null;
     while (quality >= 0.5) {
-      blob = await new Promise((resolve) => out.toBlob(resolve, "image/jpeg", quality));
-      if (blob && blob.size <= maxBytes) break;
+      jpgBlob = await new Promise((resolve) => out.toBlob(resolve, "image/jpeg", quality));
+      if (jpgBlob && jpgBlob.size <= maxBytes) break;
       quality -= 0.05;
     }
 
-    if (blob) {
-      downloadBlob(blob, buildFilename("jpg"));
-      const kb = Math.round(blob.size / 1024);
-      showToast(`Exported JPG (${kb} KB, q=${Math.round(quality * 100)}%)`);
+    if (jpgBlob) {
+      downloadBlob(jpgBlob, buildFilename("jpg"));
+      const kb = Math.round(jpgBlob.size / 1024);
+      showToast(`PNG > 2MB — exported YouTube JPG (${kb} KB)`);
     }
-  });
-
-  document.getElementById("btnCopy").addEventListener("click", () => {
-    const out = createCleanExportCanvas();
-    out.toBlob(async (blob) => {
-      if (!blob) return;
-      try {
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-        showToast("Copied PNG to clipboard");
-      } catch {
-        showToast("Clipboard copy blocked by browser — use Export PNG");
-      }
-    }, "image/png");
   });
 
   // Init
   syncUIFromState();
+  renderCalloutUI();
   render();
 
   // Re-render once web fonts finish loading so Oswald renders crisply on initial paint
