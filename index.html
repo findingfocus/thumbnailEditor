@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube Thumbnail Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Lilita+One&family=Montserrat:wght@900&family=Oswald:wght@700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>Thumbnail Studio</h1>
+        <span class="badge-res">1280 × 720</span>
+      </div>
+      <div class="topbar-actions">
+        <label class="toggle-pill" title="Preview YouTube's bottom-right duration badge (not exported)">
+          <input type="checkbox" id="showSafeZone" checked />
+          <span>YT Timestamp Guide</span>
+        </label>
+        <button id="btnResetAll" class="btn btn-ghost" title="Reset all settings to example.png defaults">
+          Reset Defaults
+        </button>
+        <button id="btnCopy" class="btn btn-secondary" title="Copy PNG to clipboard">
+          Copy Image
+        </button>
+        <button id="btnExportJpg" class="btn btn-secondary" title="Export YouTube-safe JPG (< 2MB)">
+          Export JPG
+        </button>
+        <button id="btnExportPng" class="btn btn-primary" title="Export lossless 1280×720 PNG">
+          Export PNG
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Sidebar Controls -->
+      <aside class="sidebar">
+        <!-- Screenshot Section -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>1. Screenshot</h2>
+            <span class="hint">Drop or Cmd+V</span>
+          </div>
+          <div class="drop-zone" id="dropZone">
+            <input type="file" id="fileInput" accept="image/*" hidden />
+            <div class="drop-zone-content">
+              <strong id="dropLabel">Drop screenshot here</strong>
+              <span>or click to browse · paste with ⌘V</span>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <label for="bgZoom">Zoom <span class="val" id="bgZoomVal">100%</span></label>
+            <input type="range" id="bgZoom" min="25" max="400" value="100" step="1" />
+          </div>
+
+          <div class="btn-row">
+            <button id="btnFitCover" class="btn btn-small">Fill 16:9</button>
+            <button id="btnFitContain" class="btn btn-small">Fit Whole</button>
+            <button id="btnCenterBg" class="btn btn-small">Center</button>
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="pixelCrisp" checked />
+            <span>Crisp pixel-art scaling (nearest-neighbor)</span>
+          </label>
+
+          <details class="sub-details">
+            <summary>Background Adjustments</summary>
+            <div class="details-body">
+              <div class="control-row">
+                <label for="bgScrim">Top-Left Dark Scrim <span class="val" id="bgScrimVal">0%</span></label>
+                <input type="range" id="bgScrim" min="0" max="80" value="0" />
+              </div>
+              <div class="control-row">
+                <label for="bgBrightness">Brightness <span class="val" id="bgBrightnessVal">100%</span></label>
+                <input type="range" id="bgBrightness" min="50" max="150" value="100" />
+              </div>
+              <div class="control-row">
+                <label for="bgContrast">Contrast <span class="val" id="bgContrastVal">100%</span></label>
+                <input type="range" id="bgContrast" min="50" max="160" value="100" />
+              </div>
+              <div class="control-row">
+                <label for="bgSaturation">Saturation <span class="val" id="bgSaturationVal">100%</span></label>
+                <input type="range" id="bgSaturation" min="0" max="200" value="100" />
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- Title Section -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>2. Title</h2>
+            <label class="inline-check">
+              <input type="checkbox" id="titleUppercase" checked />
+              <span>ALL CAPS</span>
+            </label>
+          </div>
+
+          <textarea
+            id="titleText"
+            rows="2"
+            placeholder="Enter thumbnail title..."
+            spellcheck="false"
+          >WATER SPELL PART 4
+RENDERING</textarea>
+
+          <div class="control-row">
+            <label for="titleSize">Size <span class="val" id="titleSizeVal">116px</span></label>
+            <input type="range" id="titleSize" min="48" max="200" value="116" />
+          </div>
+
+          <div class="two-col">
+            <div class="control-row">
+              <label for="letterSpacing">Tracking <span class="val" id="letterSpacingVal">5px</span></label>
+              <input type="range" id="letterSpacing" min="-4" max="24" step="0.5" value="5" />
+            </div>
+            <div class="control-row">
+              <label for="textScaleY">Vertical Height <span class="val" id="textScaleYVal">86%</span></label>
+              <input type="range" id="textScaleY" min="65" max="120" value="86" />
+            </div>
+          </div>
+
+          <div class="control-row">
+            <label>Color Presets</label>
+            <div class="swatch-grid" id="colorSwatches">
+              <button class="swatch active" data-color="#FFF22B" style="background:#FFF22B" title="Classic Yellow"></button>
+              <button class="swatch" data-color="#38E8FF" style="background:#38E8FF" title="Water Cyan"></button>
+              <button class="swatch" data-color="#FF4747" style="background:#FF4747" title="Combat Red"></button>
+              <button class="swatch" data-color="#FF9B26" style="background:#FF9B26" title="Fire Orange"></button>
+              <button class="swatch" data-color="#3BFF52" style="background:#3BFF52" title="Neon Green"></button>
+              <button class="swatch" data-color="#D46BFF" style="background:#D46BFF" title="Magic Purple"></button>
+              <button class="swatch" data-color="#FFFFFF" style="background:#FFFFFF" title="Crisp White"></button>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="color-field">
+              <label for="titleColor">Fill Color</label>
+              <div class="color-input-wrap">
+                <input type="color" id="titleColor" value="#FFF22B" />
+                <input type="text" id="titleColorHex" value="#FFF22B" maxlength="7" />
+              </div>
+            </div>
+            <div class="color-field">
+              <label for="titleGradientEnabled">
+                <input type="checkbox" id="titleGradientEnabled" />
+                Gradient Bottom
+              </label>
+              <div class="color-input-wrap">
+                <input type="color" id="titleColor2" value="#FFAE00" />
+                <input type="text" id="titleColor2Hex" value="#FFAE00" maxlength="7" />
+              </div>
+            </div>
+          </div>
+
+          <details class="sub-details">
+            <summary>Font, Outline & Position</summary>
+            <div class="details-body">
+              <div class="control-row">
+                <label for="fontFamily">Font Family</label>
+                <select id="fontFamily">
+                  <option value="oswald" selected>Oswald Heavy (Default)</option>
+                  <option value="anton">Anton</option>
+                  <option value="lilita">Lilita One</option>
+                  <option value="montserrat">Montserrat Black</option>
+                  <option value="bebas">Bebas Neue</option>
+                </select>
+              </div>
+              <div class="control-row">
+                <label class="btn btn-small btn-full" for="customFontInput">
+                  Load local .ttf / .otf font...
+                </label>
+                <input type="file" id="customFontInput" accept=".ttf,.otf,.woff,.woff2" hidden />
+              </div>
+              <div class="control-row">
+                <label for="textScaleX">Horizontal Width <span class="val" id="textScaleXVal">106%</span></label>
+                <input type="range" id="textScaleX" min="80" max="140" value="106" />
+              </div>
+              <div class="control-row">
+                <label for="titleStroke">Outline Thickness <span class="val" id="titleStrokeVal">18px</span></label>
+                <input type="range" id="titleStroke" min="0" max="34" value="18" />
+              </div>
+              <div class="control-row">
+                <label for="titleLineHeight">Line Spacing <span class="val" id="titleLineHeightVal">1.08</span></label>
+                <input type="range" id="titleLineHeight" min="0.85" max="1.45" step="0.01" value="1.08" />
+              </div>
+              <div class="control-row">
+                <label for="titleX">X Offset <span class="val" id="titleXVal">40px</span></label>
+                <input type="range" id="titleX" min="0" max="400" value="40" />
+              </div>
+              <div class="control-row">
+                <label for="titleY">Y Offset <span class="val" id="titleYVal">42px</span></label>
+                <input type="range" id="titleY" min="0" max="400" value="42" />
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="titleShadow" />
+                <span>Soft drop shadow behind outline</span>
+              </label>
+            </div>
+          </details>
+        </section>
+
+        <!-- Bottom Badges Section -->
+        <section class="panel">
+          <details class="main-details">
+            <summary>
+              <h2>3. Bottom Badges (DEVLOG & Lua)</h2>
+            </summary>
+            <div class="details-body">
+              <!-- DEVLOG -->
+              <div class="badge-group">
+                <div class="badge-group-head">
+                  <label class="inline-check">
+                    <input type="checkbox" id="devlogShow" checked />
+                    <strong>Bottom-Left Badge</strong>
+                  </label>
+                </div>
+                <div class="two-col">
+                  <input type="text" id="devlogText" value="DEVLOG" />
+                  <div class="color-input-wrap">
+                    <input type="color" id="devlogColor" value="#2BFF2B" />
+                    <input type="text" id="devlogColorHex" value="#2BFF2B" maxlength="7" />
+                  </div>
+                </div>
+                <div class="control-row">
+                  <label for="devlogSize">Size <span class="val" id="devlogSizeVal">128px</span></label>
+                  <input type="range" id="devlogSize" min="48" max="180" value="128" />
+                </div>
+                <div class="two-col">
+                  <div class="control-row">
+                    <label for="devlogX">X <span class="val" id="devlogXVal">32</span></label>
+                    <input type="range" id="devlogX" min="0" max="400" value="32" />
+                  </div>
+                  <div class="control-row">
+                    <label for="devlogY">Bottom Margin <span class="val" id="devlogYVal">28</span></label>
+                    <input type="range" id="devlogY" min="0" max="300" value="28" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Lua -->
+              <div class="badge-group">
+                <div class="badge-group-head">
+                  <label class="inline-check">
+                    <input type="checkbox" id="tagShow" checked />
+                    <strong>Bottom-Right Badge</strong>
+                  </label>
+                </div>
+                <div class="two-col">
+                  <input type="text" id="tagText" value="Lua" />
+                  <div class="color-input-wrap">
+                    <input type="color" id="tagColor" value="#FF9429" />
+                    <input type="text" id="tagColorHex" value="#FF9429" maxlength="7" />
+                  </div>
+                </div>
+                <div class="control-row">
+                  <label for="tagSize">Size <span class="val" id="tagSizeVal">126px</span></label>
+                  <input type="range" id="tagSize" min="48" max="180" value="126" />
+                </div>
+                <div class="two-col">
+                  <div class="control-row">
+                    <label for="tagX">Right Margin <span class="val" id="tagXVal">38</span></label>
+                    <input type="range" id="tagX" min="0" max="400" value="38" />
+                  </div>
+                  <div class="control-row">
+                    <label for="tagY">Bottom Margin <span class="val" id="tagYVal">148</span></label>
+                    <input type="range" id="tagY" min="0" max="350" value="148" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Optional PNG Overlay -->
+              <div class="badge-group">
+                <div class="badge-group-head">
+                  <strong>Custom PNG Overlay (Optional)</strong>
+                </div>
+                <div class="btn-row">
+                  <label class="btn btn-small" for="overlayInput">Upload Transparent PNG</label>
+                  <input type="file" id="overlayInput" accept="image/png,image/webp" hidden />
+                  <button id="btnClearOverlay" class="btn btn-small" disabled>Remove</button>
+                </div>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- Mobile Mini Preview -->
+        <section class="panel preview-panel">
+          <div class="panel-header">
+            <h2>YouTube Feed Preview</h2>
+            <span class="hint">168 × 95</span>
+          </div>
+          <div class="mini-card">
+            <div class="mini-thumb-wrap">
+              <canvas id="miniCanvas" width="336" height="189"></canvas>
+              <span class="yt-duration">14:22</span>
+            </div>
+            <div class="mini-meta">
+              <div class="mini-title" id="miniTitlePreview">Water Spell Part 4 Rendering</div>
+              <div class="mini-sub">Your Channel · 12K views · 2 hours ago</div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Main Stage -->
+      <section class="stage">
+        <div class="canvas-shell" id="canvasShell">
+          <canvas id="thumbCanvas" width="1280" height="720"></canvas>
+          <div class="drop-overlay" id="dropOverlay">
+            <span>Drop screenshot to load</span>
+          </div>
+        </div>
+        <div class="stage-footer">
+          <span id="statusText">Drag canvas to pan screenshot · Scroll to zoom · Paste image with ⌘V</span>
+          <span id="fileInfo">No screenshot loaded (showing sample grid)</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
