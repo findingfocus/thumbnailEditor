@@ -26,6 +26,9 @@
           <input type="checkbox" id="showSafeZone" checked />
           <span>YT Timestamp Guide</span>
         </label>
+        <button id="btnLoadDraft" class="btn btn-secondary" title="Load the latest staged draft (screenshot + title + callouts)" hidden>
+          Load Draft
+        </button>
         <button id="btnResetAll" class="btn btn-ghost" title="Reset all settings to example.png defaults">
           Reset Defaults
         </button>
@@ -480,6 +483,7 @@ RENDERING</textarea>
   </div>
 
   <div class="toast" id="toast"></div>
+  <script src="current-draft.js" onerror="window.THUMB_DRAFT = null"></script>
   <script src="app.js"></script>
 </body>
 </html>

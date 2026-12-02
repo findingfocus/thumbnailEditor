@@ -1430,10 +1430,75 @@
     }
   });
 
+  // Draft loader (loads a full editable mockup: screenshot + state + callouts)
+  const DRAFT_ID_KEY = "yt_thumbnail_studio_last_draft_id";
+
+  function applyDraft(draft, silent = false) {
+    if (!draft || typeof draft !== "object") return;
+    if (draft.state && typeof draft.state === "object") {
+      state = {
+        ...DEFAULT_STATE,
+        ...draft.state,
+        calloutDefaults: state.calloutDefaults || {},
+        callouts: Array.isArray(draft.state.callouts)
+          ? draft.state.callouts.map((c) => ({ ...c, id: c.id || uid() }))
+          : [],
+      };
+      selectedCalloutId = null;
+      syncUIFromState();
+      renderCalloutUI();
+      saveState();
+    }
+
+    if (draft.imageDataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        bgImage = img;
+        render();
+        const label = draft.name || "Draft screenshot";
+        document.getElementById("dropLabel").textContent = label;
+        fileInfo.textContent = `${label} (${img.width}×${img.height})`;
+        if (!silent) showToast(`Loaded draft: ${label}`);
+      };
+      img.src = draft.imageDataUrl;
+    } else {
+      render();
+      if (!silent) showToast(`Loaded draft: ${draft.name || "Untitled"}`);
+    }
+
+    if (draft.id) {
+      try {
+        localStorage.setItem(DRAFT_ID_KEY, String(draft.id));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const btnLoadDraft = document.getElementById("btnLoadDraft");
+  if (window.THUMB_DRAFT) {
+    btnLoadDraft.hidden = false;
+    btnLoadDraft.title = `Load staged draft: ${window.THUMB_DRAFT.name || "Latest Draft"}`;
+    btnLoadDraft.addEventListener("click", () => applyDraft(window.THUMB_DRAFT));
+  }
+
   // Init
   syncUIFromState();
   renderCalloutUI();
   render();
+
+  // Auto-load a newly staged current-draft.js once (and always keep the Load Draft button available)
+  if (window.THUMB_DRAFT) {
+    let lastLoadedId = null;
+    try {
+      lastLoadedId = localStorage.getItem(DRAFT_ID_KEY);
+    } catch {
+      // ignore
+    }
+    if (!lastLoadedId || String(window.THUMB_DRAFT.id) !== lastLoadedId) {
+      applyDraft(window.THUMB_DRAFT, false);
+    }
+  }
 
   // Re-render once web fonts finish loading so Oswald renders crisply on initial paint
   if (document.fonts && document.fonts.ready) {

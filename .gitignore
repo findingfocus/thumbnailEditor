@@ -2,10 +2,12 @@
 Thumbs.db
 *.log
 
-# Ignore exported thumbnails & screenshots, but keep app branding logo
+# Ignore exported thumbnails, screenshots, and local drafts (keep app branding logo)
 *.png
 *.jpg
 *.jpeg
 *.webp
 *.gif
 !fflogo.png
+current-draft.js
+drafts/
