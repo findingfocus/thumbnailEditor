@@ -18,4 +18,9 @@ Open `index.html` directly in your browser (double-click it in Finder, or run `o
 All LÖVE2D debug overlays and staging presets live segmented in `tashio-tools/` so `../tashio` stays completely untouched:
 - **Interactive mode (`F1`–`F12` overlays):** `./tashio-tools/run.sh`
 - **Automated capture:** `./tashio-tools/run.sh --thumb-preset=boar-fire --thumb-flags=colliders,hideHud --thumb-out=out.png`
+- **Stage straight into editor:** `./tashio-tools/stage-draft.py --preset boar-axis --flags axis,hideHud --title "BOAR AXIS\nALIGNMENT"`
 - Override the Tashio repo path anytime with `TASHIO_REPO=/path/to/tashio ./tashio-tools/run.sh`.
+
+### Overlay Layering Rule (Default)
+- Ground-level debug/tool graphics (`Tile Grid`, `Jumper Grid`, `Axis Alignment`, `Pathfinding Routes`) always render **underneath** Tashio, enemies, crates, and active spells so sprites are never obscured.
+- Only non-obscuring outlines (`Colliders`, `Entity Inspector` anchored to the opposite corner) render above sprites.

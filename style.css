@@ -112,6 +112,39 @@ html, body {
   margin: 0;
 }
 
+.draft-batch-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  background: var(--input-bg);
+  border: 1px solid rgba(56, 198, 224, 0.35);
+  border-radius: 8px;
+}
+
+.draft-select {
+  background: transparent;
+  color: var(--text);
+  border: none;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 240px;
+  padding: 4px 4px;
+  cursor: pointer;
+  outline: none;
+}
+
+.draft-select option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.btn-icon {
+  min-width: 26px;
+  padding: 4px 7px !important;
+  font-size: 11px !important;
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;

@@ -19,6 +19,8 @@ function ThumbnailTools:init()
     entitySelector = false,
     showColliders = false,
     showVectors = false,
+    showAxis = false,
+    showRedNodes = false,
     showTileGrid = false,
     hideHud = false,
     paused = false,
@@ -90,6 +92,8 @@ function ThumbnailTools:parseArgs(args)
         if token == 'selector' then self.flags.entitySelector = true end
         if token == 'colliders' then self.flags.showColliders = true end
         if token == 'vectors' then self.flags.showVectors = true end
+        if token == 'axis' then self.flags.showAxis = true end
+        if token == 'rednodes' then self.flags.showRedNodes = true end
         if token == 'tiles' then self.flags.showTileGrid = true end
         if token == 'hideHud' then self.flags.hideHud = true end
         if token == 'help' then self.flags.showHelp = true end
@@ -137,6 +141,36 @@ function ThumbnailTools:applyCliSetup()
     gPlayer.y = TILE_SIZE * 4
     gPlayer.direction = 'left'
     gPlayer:changeAnimation('idle-left')
+
+  elseif self.cliPreset == 'boar-axis' then
+    sceneView = Scene(gPlayer, 7, 3)
+    gStateMachine:change('playState')
+    gPlayer.x = TILE_SIZE * 6.6
+    gPlayer.y = TILE_SIZE * 4
+    gPlayer.direction = 'left'
+    gPlayer:changeAnimation('idle-left')
+
+    local map = self:getCurrentMap()
+    if map and map.entities then
+      local first = true
+      for _, ent in ipairs(map.entities) do
+        if ent.type == 'boar' then
+          if first then
+            ent.x = TILE_SIZE * 2.6
+            ent.y = TILE_SIZE * 4
+            ent.direction = 'right'
+            ent.axisAligned = true
+            ent.walkSpeed = 42
+            ent:changeAnimation('walk-right')
+            self.selectedEntity = ent
+            first = false
+          else
+            ent.x = TILE_SIZE * 1.2
+            ent.y = TILE_SIZE * 2
+          end
+        end
+      end
+    end
 
   elseif self.cliPreset == 'boar-fire' then
     sceneView = Scene(gPlayer, 7, 3)
@@ -251,7 +285,7 @@ function ThumbnailTools:applyCliSetup()
     end
   end
 
-  if self.cliSelectType then
+  if self.cliSelectType and self.cliSelectType ~= 'none' then
     self.flags.entitySelector = true
     local list = self:getSelectableList()
     for i, item in ipairs(list) do
@@ -532,6 +566,65 @@ function ThumbnailTools:renderJumperGrid()
   end
 end
 
+function ThumbnailTools:getRemainingPathNodes(ent)
+  if not ent or not ent.pathNodes or #ent.pathNodes == 0 then
+    return nil, 1
+  end
+
+  local ex = (ent.x or 0) + (ent.width or TILE_SIZE) / 2
+  local ey = (ent.y or 0) + (ent.height or TILE_SIZE) / 2
+  local closestIdx = 1
+  local bestDist = math.huge
+
+  for i, node in ipairs(ent.pathNodes) do
+    local nx = (node:getX() - 0.5) * TILE_SIZE
+    local ny = (node:getY() - 0.5) * TILE_SIZE
+    local dx = nx - ex
+    local dy = ny - ey
+    local d2 = dx * dx + dy * dy
+    if d2 < bestDist then
+      bestDist = d2
+      closestIdx = i
+    end
+  end
+
+  local startIdx = closestIdx
+  if ent.destinationNodeIndex and ent.destinationNodeIndex > 1 then
+    startIdx = math.max(startIdx, ent.destinationNodeIndex - 1)
+  end
+  startIdx = math.min(startIdx, #ent.pathNodes)
+
+  local remaining = {}
+  for i = startIdx, #ent.pathNodes do
+    table.insert(remaining, ent.pathNodes[i])
+  end
+  return remaining, startIdx
+end
+
+function ThumbnailTools:renderRedNodes()
+  local map = self:getCurrentMap()
+  if not map or not map.entities then return end
+
+  love.graphics.setLineWidth(1)
+  for _, ent in ipairs(map.entities) do
+    local nodes = self:getRemainingPathNodes(ent)
+    if nodes and #nodes > 0 then
+      local total = #nodes
+      for i, node in ipairs(nodes) do
+        local nx = (node:getX() - 1) * TILE_SIZE
+        local ny = (node:getY() - 1) * TILE_SIZE
+        local t = total > 1 and ((i - 1) / (total - 1)) or 0
+        local fillAlpha = 0.72 - 0.50 * t
+        local borderAlpha = 0.95 - 0.55 * t
+        love.graphics.setColor(1.0, 0.14, 0.18, fillAlpha)
+        love.graphics.rectangle('fill', nx + 1, ny + 1, TILE_SIZE - 2, TILE_SIZE - 2)
+        love.graphics.setColor(1.0, 0.35, 0.35, borderAlpha)
+        love.graphics.rectangle('line', nx + 0.5, ny + 0.5, TILE_SIZE - 1, TILE_SIZE - 1)
+      end
+    end
+  end
+end
+
 function ThumbnailTools:renderPaths()
   local map = self:getCurrentMap()
   if not map or not map.entities then return end
@@ -544,14 +637,16 @@ function ThumbnailTools:renderPaths()
 
   local idx = 0
   for _, ent in ipairs(map.entities) do
-    if ent.pathNodes and #ent.pathNodes > 0 then
+    local nodes, startIdx = self:getRemainingPathNodes(ent)
+    if nodes and #nodes > 0 then
       idx = idx + 1
       local col = palette[((idx - 1) % #palette) + 1]
 
-      for i, node in ipairs(ent.pathNodes) do
+      for i, node in ipairs(nodes) do
         local nx = (node:getX() - 1) * TILE_SIZE
         local ny = (node:getY() - 1) * TILE_SIZE
-        local isNext = (i == ent.destinationNodeIndex)
+        local origIdx = startIdx + i - 1
+        local isNext = (origIdx == ent.destinationNodeIndex)
         love.graphics.setColor(col[1], col[2], col[3], isNext and 0.45 or 0.22)
         love.graphics.rectangle('fill', nx + 2, ny + 2, TILE_SIZE - 4, TILE_SIZE - 4)
         love.graphics.setColor(col[1], col[2], col[3], 0.95)
@@ -559,9 +654,9 @@ function ThumbnailTools:renderPaths()
         love.graphics.rectangle('line', nx + 1.5, ny + 1.5, TILE_SIZE - 3, TILE_SIZE - 3)
       end
 
-      if #ent.pathNodes >= 2 then
+      if #nodes >= 2 then
         local pts = {}
-        for _, node in ipairs(ent.pathNodes) do
+        for _, node in ipairs(nodes) do
           table.insert(pts, (node:getX() - 0.5) * TILE_SIZE)
           table.insert(pts, (node:getY() - 0.5) * TILE_SIZE)
         end
@@ -573,18 +668,18 @@ function ThumbnailTools:renderPaths()
         love.graphics.line(pts)
       end
 
-      for i, node in ipairs(ent.pathNodes) do
+      for i, node in ipairs(nodes) do
         local cx = (node:getX() - 0.5) * TILE_SIZE
         local cy = (node:getY() - 0.5) * TILE_SIZE
         love.graphics.setColor(0, 0, 0, 0.9)
-        love.graphics.circle('fill', cx, cy, i == #ent.pathNodes and 3.5 or 2.2)
+        love.graphics.circle('fill', cx, cy, i == #nodes and 3.5 or 2.2)
         love.graphics.setColor(
-          i == #ent.pathNodes and 1 or col[1],
-          i == #ent.pathNodes and 0.25 or col[2],
-          i == #ent.pathNodes and 0.25 or col[3],
+          i == #nodes and 1 or col[1],
+          i == #nodes and 0.25 or col[2],
+          i == #nodes and 0.25 or col[3],
           1
         )
-        love.graphics.circle('fill', cx, cy, i == #ent.pathNodes and 2.2 or 1.4)
+        love.graphics.circle('fill', cx, cy, i == #nodes and 2.2 or 1.4)
       end
     end
   end
@@ -789,13 +884,102 @@ function ThumbnailTools:renderToast()
   love.graphics.print(self.toastText, x + 4, y + 2)
 end
 
+function ThumbnailTools:renderAxisOverlay()
+  if not gPlayer then return end
+  local px = gPlayer.x + (gPlayer.width or TILE_SIZE) / 2
+  local py = gPlayer.y + (gPlayer.height or TILE_SIZE) / 2
+
+  -- Subtle vertical Y-axis guide through player
+  love.graphics.setLineWidth(1)
+  love.graphics.setColor(0.22, 0.9, 1, 0.45)
+  for y = 0, VIRTUAL_HEIGHT - 16, 6 do
+    love.graphics.line(px, y, px, math.min(VIRTUAL_HEIGHT - 16, y + 3))
+  end
+
+  -- Highlighted horizontal X-axis lock-on band through player
+  love.graphics.setColor(1, 0.2, 0.2, 0.18)
+  love.graphics.rectangle('fill', 0, gPlayer.y, VIRTUAL_WIDTH, TILE_SIZE)
+  love.graphics.setColor(1, 0.3, 0.2, 0.95)
+  love.graphics.line(0, py, VIRTUAL_WIDTH, py)
+
+  -- Highlight lock-on beam between aligned enemy and player
+  local map = self:getCurrentMap()
+  if map and map.entities then
+    for _, ent in ipairs(map.entities) do
+      local ey = ent.y + (ent.height or TILE_SIZE) / 2
+      if math.abs(ey - py) <= 6 then
+        local ex = ent.x + (ent.width or TILE_SIZE) / 2
+        love.graphics.setColor(0, 0, 0, 0.75)
+        love.graphics.setLineWidth(3)
+        love.graphics.line(ex, ey, px, py)
+        love.graphics.setColor(1, 0.92, 0.2, 1)
+        love.graphics.setLineWidth(1.5)
+        love.graphics.line(ex, ey, px, py)
+      end
+    end
+  end
+  love.graphics.setLineWidth(1)
+end
+
+function ThumbnailTools:renderForegroundSprites()
+  local map = self:getCurrentMap()
+  love.graphics.push('all')
+  love.graphics.setColor(1, 1, 1, 1)
+
+  -- Re-draw pushables / crates on top of ground overlays
+  if map and map.collidableMapObjects then
+    for _, obj in ipairs(map.collidableMapObjects) do
+      if obj.render then
+        obj:render()
+      end
+    end
+  end
+
+  -- Re-draw enemies / entities on top of ground overlays
+  if map and map.entities then
+    for _, ent in ipairs(map.entities) do
+      if ent.render then
+        ent:render(0, 0)
+      end
+    end
+  end
+
+  -- Re-draw Tashio on top of ground overlays
+  if gPlayer and gPlayer.render then
+    gPlayer:render(0, 0)
+  end
+
+  -- Re-draw active Flamme fireballs on top
+  if sceneView and sceneView.spellcastEntities and SPELLCAST_FADE and SPELLCAST_FADE > 10 then
+    love.graphics.setColor(1, 1, 1, SPELLCAST_FADE / 225)
+    local count = (gPlayer and gPlayer.spellcastCount) or #sceneView.spellcastEntities
+    for i = 1, math.min(count, #sceneView.spellcastEntities) do
+      local f = sceneView.spellcastEntities[i]
+      if f and f.render then
+        f:render()
+      end
+    end
+  end
+
+  love.graphics.pop()
+end
+
 function ThumbnailTools:render()
   love.graphics.push('all')
+  local hasUnderlay = self.flags.showTileGrid or self.flags.showJumperGrid or self.flags.showAxis or self.flags.showPaths or self.flags.showRedNodes or self.flags.showColliders or self.flags.showVectors
+
+  -- 1. World-space debug overlays (drawn beneath sprites so Tashio & entities are never obscured)
   if self.flags.showTileGrid then
     self:renderTileGrid()
   end
   if self.flags.showJumperGrid then
     self:renderJumperGrid()
+  end
+  if self.flags.showAxis then
+    self:renderAxisOverlay()
+  end
+  if self.flags.showRedNodes then
+    self:renderRedNodes()
   end
   if self.flags.showPaths then
     self:renderPaths()
@@ -806,6 +990,13 @@ function ThumbnailTools:render()
   if self.flags.showVectors then
     self:renderVectors()
   end
+
+  -- 2. Re-draw foreground characters, enemies, crates, and spells cleanly on top
+  if hasUnderlay and gStateMachine and gStateMachine.current and gStateMachine.current.stateName == 'PlayState' then
+    self:renderForegroundSprites()
+  end
+
+  -- 3. Corner/HUD-space UI overlays (never overlap sprites)
   if self.flags.entitySelector then
     self:renderEntityInspector()
   end

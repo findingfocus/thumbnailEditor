@@ -606,6 +606,8 @@
     setVal("tagY", state.tagY);
 
     setVal("bgZoom", state.bgZoom);
+    setVal("bgOffsetX", state.bgOffsetX);
+    setVal("bgOffsetY", state.bgOffsetY);
     setVal("pixelCrisp", state.pixelCrisp);
     setVal("bgScrim", state.bgScrim);
     setVal("bgBrightness", state.bgBrightness);
@@ -631,6 +633,8 @@
       if (el) el.textContent = txt;
     };
     setText("bgZoomVal", `${state.bgZoom}%`);
+    setText("bgOffsetXVal", `${state.bgOffsetX}px`);
+    setText("bgOffsetYVal", `${state.bgOffsetY}px`);
     setText("bgScrimVal", `${state.bgScrim}%`);
     setText("bgBrightnessVal", `${state.bgBrightness}%`);
     setText("bgContrastVal", `${state.bgContrast}%`);
@@ -737,6 +741,8 @@
   bindInput("tagY", "tagY", Number);
 
   bindInput("bgZoom", "bgZoom", Number);
+  bindInput("bgOffsetX", "bgOffsetX", Number);
+  bindInput("bgOffsetY", "bgOffsetY", Number);
   bindInput("pixelCrisp", "pixelCrisp");
   bindInput("bgScrim", "bgScrim", Number);
   bindInput("bgBrightness", "bgBrightness", Number);
@@ -1317,6 +1323,11 @@
     if (dragMode === "bg") {
       state.bgOffsetX = Math.round(dragStartSnapshot.bgOffsetX + dx);
       state.bgOffsetY = Math.round(dragStartSnapshot.bgOffsetY + dy);
+      const ox = document.getElementById("bgOffsetX");
+      const oy = document.getElementById("bgOffsetY");
+      if (ox) ox.value = state.bgOffsetX;
+      if (oy) oy.value = state.bgOffsetY;
+      updateValueLabels();
     } else if (dragTarget) {
       if (dragMode === "arrow-start") {
         dragTarget.x1 = Math.round(dragStartSnapshot.x1 + dx);
@@ -1347,20 +1358,6 @@
     saveState();
   });
 
-  canvasShell.addEventListener(
-    "wheel",
-    (e) => {
-      if (!bgImage) return;
-      e.preventDefault();
-      const delta = e.deltaY < 0 ? 5 : -5;
-      state.bgZoom = Math.min(400, Math.max(25, state.bgZoom + delta));
-      syncUIFromState();
-      saveState();
-      render();
-    },
-    { passive: false }
-  );
-
   // Reset Defaults
   document.getElementById("btnResetAll").addEventListener("click", () => {
     state = { ...DEFAULT_STATE, callouts: [], calloutDefaults: {} };
@@ -1373,13 +1370,22 @@
   });
 
   // Export Helpers
+  function getActiveDraft() {
+    if (!batchDrafts.length || activeDraftIndex < 0 || activeDraftIndex >= batchDrafts.length) {
+      return null;
+    }
+    return batchDrafts[activeDraftIndex];
+  }
+
   function buildFilename(ext) {
     const slug = (state.titleText || "thumbnail")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 60);
-    return `${slug || "thumbnail"}.${ext}`;
+    const active = getActiveDraft();
+    const prefix = active && active.videoId ? `${active.videoId}_` : "";
+    return `${prefix}${slug || "thumbnail"}.${ext}`;
   }
 
   function createCleanExportCanvas() {
@@ -1401,6 +1407,18 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function markActiveDraftExported() {
+    const active = getActiveDraft();
+    if (!active || !active.id) return;
+    exportedDraftIds.add(String(active.id));
+    try {
+      localStorage.setItem(EXPORTED_DRAFTS_KEY, JSON.stringify([...exportedDraftIds]));
+    } catch {
+      // ignore
+    }
+    refreshDraftSelectLabels();
+  }
+
   document.getElementById("btnExport").addEventListener("click", async () => {
     const out = createCleanExportCanvas();
     const maxBytes = 2 * 1024 * 1024; // YouTube 2MB limit
@@ -1409,6 +1427,7 @@
     const pngBlob = await new Promise((resolve) => out.toBlob(resolve, "image/png"));
     if (pngBlob && pngBlob.size <= maxBytes) {
       downloadBlob(pngBlob, buildFilename("png"));
+      markActiveDraftExported();
       const kb = Math.round(pngBlob.size / 1024);
       showToast(`Exported YouTube PNG (${kb} KB)`);
       return;
@@ -1425,23 +1444,84 @@
 
     if (jpgBlob) {
       downloadBlob(jpgBlob, buildFilename("jpg"));
+      markActiveDraftExported();
       const kb = Math.round(jpgBlob.size / 1024);
       showToast(`PNG > 2MB — exported YouTube JPG (${kb} KB)`);
     }
   });
 
-  // Draft loader (loads a full editable mockup: screenshot + state + callouts)
-  const DRAFT_ID_KEY = "yt_thumbnail_studio_last_draft_id";
+  // Draft & Batch loader (supports single window.THUMB_DRAFT or array window.THUMB_DRAFTS)
+  const DRAFT_BATCH_KEY = "yt_thumbnail_studio_last_batch_sig";
+  const EXPORTED_DRAFTS_KEY = "yt_thumbnail_studio_exported_drafts";
+  const batchDrafts = Array.isArray(window.THUMB_DRAFTS) && window.THUMB_DRAFTS.length
+    ? window.THUMB_DRAFTS
+    : window.THUMB_DRAFT
+      ? [window.THUMB_DRAFT]
+      : [];
+  let activeDraftIndex = -1;
+  const draftEdits = new Map();
+  let exportedDraftIds = new Set();
+  try {
+    const raw = localStorage.getItem(EXPORTED_DRAFTS_KEY);
+    if (raw) exportedDraftIds = new Set(JSON.parse(raw));
+  } catch {
+    // ignore
+  }
 
-  function applyDraft(draft, silent = false) {
+  const draftBatchBar = document.getElementById("draftBatchBar");
+  const draftSelect = document.getElementById("draftSelect");
+  const btnPrevDraft = document.getElementById("btnPrevDraft");
+  const btnNextDraft = document.getElementById("btnNextDraft");
+  const btnLoadDraft = document.getElementById("btnLoadDraft");
+
+  function refreshDraftSelectLabels() {
+    if (!draftSelect || !batchDrafts.length) return;
+    draftSelect.innerHTML = "";
+    batchDrafts.forEach((d, idx) => {
+      const opt = document.createElement("option");
+      opt.value = String(idx);
+      const done = d.id && exportedDraftIds.has(String(d.id)) ? "✓ " : "";
+      const prefix = batchDrafts.length > 1 ? `${idx + 1}/${batchDrafts.length} · ` : "";
+      opt.textContent = `${prefix}${done}${d.name || "Untitled Draft"}`;
+      draftSelect.appendChild(opt);
+    });
+    if (activeDraftIndex >= 0) {
+      draftSelect.value = String(activeDraftIndex);
+    }
+    btnPrevDraft.hidden = batchDrafts.length <= 1;
+    btnNextDraft.hidden = batchDrafts.length <= 1;
+    btnPrevDraft.disabled = activeDraftIndex <= 0;
+    btnNextDraft.disabled = activeDraftIndex >= batchDrafts.length - 1;
+  }
+
+  function snapshotCurrentDraftEdits() {
+    const active = getActiveDraft();
+    if (!active || !active.id) return;
+    draftEdits.set(String(active.id), JSON.parse(JSON.stringify(state)));
+  }
+
+  function applyDraftByIndex(index, { resetEdits = false, silent = false } = {}) {
+    if (index < 0 || index >= batchDrafts.length) return;
+    if (activeDraftIndex >= 0 && activeDraftIndex !== index) {
+      snapshotCurrentDraftEdits();
+    }
+    activeDraftIndex = index;
+    const draft = batchDrafts[index];
     if (!draft || typeof draft !== "object") return;
-    if (draft.state && typeof draft.state === "object") {
+
+    if (resetEdits && draft.id) {
+      draftEdits.delete(String(draft.id));
+    }
+
+    const savedEdit = draft.id ? draftEdits.get(String(draft.id)) : null;
+    const sourceState = savedEdit || draft.state;
+    if (sourceState && typeof sourceState === "object") {
       state = {
         ...DEFAULT_STATE,
-        ...draft.state,
+        ...sourceState,
         calloutDefaults: state.calloutDefaults || {},
-        callouts: Array.isArray(draft.state.callouts)
-          ? draft.state.callouts.map((c) => ({ ...c, id: c.id || uid() }))
+        callouts: Array.isArray(sourceState.callouts)
+          ? sourceState.callouts.map((c) => ({ ...c, id: c.id || uid() }))
           : [],
       };
       selectedCalloutId = null;
@@ -1449,6 +1529,8 @@
       renderCalloutUI();
       saveState();
     }
+
+    refreshDraftSelectLabels();
 
     if (draft.imageDataUrl) {
       const img = new Image();
@@ -1458,28 +1540,31 @@
         const label = draft.name || "Draft screenshot";
         document.getElementById("dropLabel").textContent = label;
         fileInfo.textContent = `${label} (${img.width}×${img.height})`;
-        if (!silent) showToast(`Loaded draft: ${label}`);
+        if (!silent) showToast(`Loaded draft ${index + 1}/${batchDrafts.length}: ${label}`);
       };
       img.src = draft.imageDataUrl;
     } else {
       render();
-      if (!silent) showToast(`Loaded draft: ${draft.name || "Untitled"}`);
-    }
-
-    if (draft.id) {
-      try {
-        localStorage.setItem(DRAFT_ID_KEY, String(draft.id));
-      } catch {
-        // ignore
-      }
+      if (!silent) showToast(`Loaded draft ${index + 1}/${batchDrafts.length}: ${draft.name || "Untitled"}`);
     }
   }
 
-  const btnLoadDraft = document.getElementById("btnLoadDraft");
-  if (window.THUMB_DRAFT) {
-    btnLoadDraft.hidden = false;
-    btnLoadDraft.title = `Load staged draft: ${window.THUMB_DRAFT.name || "Latest Draft"}`;
-    btnLoadDraft.addEventListener("click", () => applyDraft(window.THUMB_DRAFT));
+  if (batchDrafts.length) {
+    draftBatchBar.hidden = false;
+    refreshDraftSelectLabels();
+    draftSelect.addEventListener("change", () => {
+      applyDraftByIndex(Number(draftSelect.value), { silent: false });
+    });
+    btnPrevDraft.addEventListener("click", () => {
+      if (activeDraftIndex > 0) applyDraftByIndex(activeDraftIndex - 1);
+    });
+    btnNextDraft.addEventListener("click", () => {
+      if (activeDraftIndex < batchDrafts.length - 1) applyDraftByIndex(activeDraftIndex + 1);
+    });
+    btnLoadDraft.addEventListener("click", () => {
+      const idx = activeDraftIndex >= 0 ? activeDraftIndex : 0;
+      applyDraftByIndex(idx, { resetEdits: true, silent: false });
+    });
   }
 
   // Init
@@ -1487,16 +1572,25 @@
   renderCalloutUI();
   render();
 
-  // Auto-load a newly staged current-draft.js once (and always keep the Load Draft button available)
-  if (window.THUMB_DRAFT) {
-    let lastLoadedId = null;
+  // Auto-load a newly staged current-draft.js batch once (and keep the Batch Picker always ready)
+  if (batchDrafts.length) {
+    const batchSig = batchDrafts.map((d) => String(d.id || d.name || "")).join("|");
+    let lastBatchSig = null;
     try {
-      lastLoadedId = localStorage.getItem(DRAFT_ID_KEY);
+      lastBatchSig = localStorage.getItem(DRAFT_BATCH_KEY);
     } catch {
       // ignore
     }
-    if (!lastLoadedId || String(window.THUMB_DRAFT.id) !== lastLoadedId) {
-      applyDraft(window.THUMB_DRAFT, false);
+    if (!lastBatchSig || batchSig !== lastBatchSig) {
+      try {
+        localStorage.setItem(DRAFT_BATCH_KEY, batchSig);
+      } catch {
+        // ignore
+      }
+      applyDraftByIndex(0, { silent: false });
+    } else {
+      activeDraftIndex = 0;
+      refreshDraftSelectLabels();
     }
   }
 

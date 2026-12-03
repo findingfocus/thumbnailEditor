@@ -22,13 +22,18 @@
         <span class="badge-res">1280 × 720</span>
       </div>
       <div class="topbar-actions">
+        <div id="draftBatchBar" class="draft-batch-bar" hidden>
+          <button id="btnPrevDraft" class="btn btn-small btn-icon" title="Previous staged draft">◀</button>
+          <select id="draftSelect" class="draft-select" title="Switch between staged drafts"></select>
+          <button id="btnNextDraft" class="btn btn-small btn-icon" title="Next staged draft">▶</button>
+          <button id="btnLoadDraft" class="btn btn-secondary btn-small" title="Reset this draft back to its original staged state">
+            Reload
+          </button>
+        </div>
         <label class="toggle-pill" title="Preview YouTube's bottom-right duration badge (not exported)">
           <input type="checkbox" id="showSafeZone" checked />
           <span>YT Timestamp Guide</span>
         </label>
-        <button id="btnLoadDraft" class="btn btn-secondary" title="Load the latest staged draft (screenshot + title + callouts)" hidden>
-          Load Draft
-        </button>
         <button id="btnResetAll" class="btn btn-ghost" title="Reset all settings to example.png defaults">
           Reset Defaults
         </button>
@@ -68,6 +73,16 @@
           <div class="control-row">
             <label for="bgZoom">Zoom <span class="val" id="bgZoomVal">100%</span></label>
             <input type="range" id="bgZoom" min="25" max="400" value="100" step="1" />
+          </div>
+
+          <div class="control-row">
+            <label for="bgOffsetX">Position X <span class="val" id="bgOffsetXVal">0px</span></label>
+            <input type="range" id="bgOffsetX" min="-600" max="600" value="0" step="1" />
+          </div>
+
+          <div class="control-row">
+            <label for="bgOffsetY">Position Y <span class="val" id="bgOffsetYVal">0px</span></label>
+            <input type="range" id="bgOffsetY" min="-600" max="600" value="0" step="1" />
           </div>
 
           <div class="btn-row">
@@ -475,7 +490,7 @@ RENDERING</textarea>
           </div>
         </div>
         <div class="stage-footer">
-          <span id="statusText">Drag canvas to pan screenshot · Scroll to zoom · Paste image with ⌘V</span>
+          <span id="statusText">Drag canvas to pan screenshot · Use Zoom slider to zoom · Paste image with ⌘V</span>
           <span id="fileInfo">No screenshot loaded (showing sample grid)</span>
         </div>
       </section>

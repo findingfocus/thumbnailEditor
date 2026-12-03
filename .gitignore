@@ -11,3 +11,8 @@ Thumbs.db
 !fflogo.png
 current-draft.js
 drafts/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+

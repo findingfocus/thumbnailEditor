@@ -34,6 +34,8 @@ def main():
     p.add_argument("--frames", type=int, default=8, help="Frames to run before capture")
     p.add_argument("--title", default="TASHIO DEVLOG", help="Thumbnail title (use \\n for 2 lines)")
     p.add_argument("--name", help="Draft display name")
+    p.add_argument("--video-id", help="Optional YouTube video ID (prefixed onto exported filename)")
+    p.add_argument("--append", action="store_true", help="Append this draft to window.THUMB_DRAFTS in current-draft.js instead of replacing")
     p.add_argument("--size", type=int, default=120, help="Title font size")
     p.add_argument("--color", default="#FFF22B", help="Title hex color")
     p.add_argument("--color2", help="Optional gradient bottom hex color")
@@ -61,7 +63,8 @@ def main():
 
     title_text = args.title.replace("\\n", "\n")
     draft = {
-        "id": f"draft-{int(time.time())}",
+        "id": f"draft-{int(time.time() * 1000)}",
+        "videoId": args.video_id or "",
         "name": args.name or title_text.replace("\n", " "),
         "imageDataUrl": "data:image/png;base64," + base64.b64encode(raw_bytes).decode("ascii"),
         "state": {
@@ -107,8 +110,19 @@ def main():
         },
     }
 
-    OUT_DRAFT.write_text("window.THUMB_DRAFT = " + json.dumps(draft) + ";\n")
-    print(f"Staged draft '{draft['name']}' -> {OUT_DRAFT} ({OUT_DRAFT.stat().st_size} bytes)")
+    drafts = []
+    if args.append and OUT_DRAFT.exists():
+        raw_js = OUT_DRAFT.read_text().strip()
+        if raw_js.startswith("window.THUMB_DRAFTS = "):
+            payload = raw_js[len("window.THUMB_DRAFTS = "):].rstrip(";")
+            drafts = json.loads(payload)
+        elif raw_js.startswith("window.THUMB_DRAFT = "):
+            payload = raw_js[len("window.THUMB_DRAFT = "):].rstrip(";")
+            drafts = [json.loads(payload)]
+    drafts.append(draft)
+
+    OUT_DRAFT.write_text("window.THUMB_DRAFTS = " + json.dumps(drafts) + ";\n")
+    print(f"Staged draft #{len(drafts)} '{draft['name']}' -> {OUT_DRAFT} ({OUT_DRAFT.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":
